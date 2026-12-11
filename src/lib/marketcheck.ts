@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { record, type Endpoint } from "./telemetry";
 import { SearchError, sorts, resultWindow, safeUrl, query, categories, priceSteps, mileageSteps, nationwideRadius, rangeEdges, type Field, type Filters, type Car, type Option, type FilterCounts } from "./search";
 
 type Obj = Record<string, unknown>;
@@ -7,38 +8,48 @@ const object = (v: unknown): Obj => v !== null && typeof v === "object" && !Arra
 const text = (v: unknown) => typeof v === "string" ? v.slice(0, 30000) : "";
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined;
 const scalar = (v: unknown) => typeof v === "number" ? String(v) : text(v);
-const stored = new Map<string, { until: number; value: Promise<unknown> }>();
+const stored = new Map<string, { until: number; value: Promise<unknown>; settled: boolean }>();
 let gate = Promise.resolve();
 const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 async function slot() {
-  const previous = gate;
+  const previous = gate, started = Date.now();
   gate = previous.then(() => wait(220));
   await previous;
+  return Date.now() - started;
 }
-async function request(path: string, params: URLSearchParams, ttl = 60000): Promise<unknown> {
+async function request(path: string, params: URLSearchParams, endpoint: Endpoint, ttl = 60000): Promise<unknown> {
   const key = process.env.MARKETCHECK_API_KEY;
   const base = process.env.MARKETCHECK_BASE_URL ?? "https://api.sandbox.marketcheck.com/v2";
   if (!key) throw new SearchError("Inventory is not configured. Add MARKETCHECK_API_KEY to .env.local.", 503);
   if (base !== "https://api.sandbox.marketcheck.com/v2") throw new SearchError("This demo requires the Marketcheck sandbox host.", 503);
   const cacheKey = `${path}?${params}`;
   const found = stored.get(cacheKey);
-  if (found && found.until > Date.now()) return found.value;
+  if (found && found.until > Date.now()) {
+    record({ outcome: found.settled ? "cache" : "dedupe", endpoint });
+    return found.value;
+  }
   const value = (async () => {
+    let waited = 0;
     for (let attempt = 0; attempt < 2; attempt++) {
-      await slot();
+      waited += await slot();
       const url = new URL(base + path);
       url.search = params.toString();
       url.searchParams.set("api_key", key);
       url.searchParams.set("append_api_key", "false");
       let response: Response;
+      const started = Date.now(), retry = attempt > 0;
       try { response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(12000), redirect: "error" }); }
-      catch { throw new SearchError("The inventory service could not be reached. Please try again.", 502); }
+      catch { record({ outcome: "upstream", endpoint, status: 0, ms: Date.now() - started, waited: waited > 20 ? waited : undefined, retry }); throw new SearchError("The inventory service could not be reached. Please try again.", 502); }
+      record({ outcome: "upstream", endpoint, status: response.status, ms: Date.now() - started, waited: waited > 20 ? waited : undefined, retry });
+      waited = 0;
       if (response.status === 429 && attempt === 0) {
         const header = response.headers.get("retry-after") ?? "1";
         const seconds = Number(header);
         const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
         if (delay > 3000) throw new SearchError("The sandbox request limit has been reached. Please retry after the provider cooldown.", 429);
-        await wait(Math.max(1000, Number.isFinite(delay) ? delay : 1000));
+        const pause = Math.max(1000, Number.isFinite(delay) ? delay : 1000);
+        await wait(pause);
+        waited = pause;
         continue;
       }
       if (!response.ok) {
@@ -54,7 +65,9 @@ async function request(path: string, params: URLSearchParams, ttl = 60000): Prom
     throw new SearchError("The sandbox is busy. Please try again.", 429);
   })();
   if (stored.size >= 200) stored.delete(stored.keys().next().value!);
-  stored.set(cacheKey, { until: Date.now() + ttl, value });
+  const entry = { until: Date.now() + ttl, value, settled: false };
+  stored.set(cacheKey, entry);
+  value.then(() => { entry.settled = true; }, () => {});
   value.catch(() => stored.delete(cacheKey));
   return value;
 }
@@ -67,7 +80,7 @@ function normalize(value: unknown): Car {
 const places = new Map<string, Promise<{ latitude: string; longitude: string }>>();
 const coordinates = (postcode: string) => {
   const found = places.get(postcode);
-  if (found) return found;
+  if (found) { record({ outcome: "postcode-cache" }); return found; }
   const value = lookup(postcode);
   if (places.size >= 500) places.delete(places.keys().next().value!);
   places.set(postcode, value);
@@ -76,8 +89,10 @@ const coordinates = (postcode: string) => {
 };
 async function lookup(postcode: string) {
   let r: Response;
+  const started = Date.now();
   try { r = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(postcode.replace(/\s/g, ""))}`, { next: { revalidate: 86400 }, signal: AbortSignal.timeout(7000) }); }
-  catch { throw new SearchError("Postcode lookup is unavailable. Try UK-wide search or retry shortly.", 502); }
+  catch { record({ outcome: "postcode", status: 0, ms: Date.now() - started }); throw new SearchError("Postcode lookup is unavailable. Try UK-wide search or retry shortly.", 502); }
+  record({ outcome: "postcode", status: r.status, ms: Date.now() - started });
   if (r.status === 404 || r.status === 400) throw new SearchError("This postcode could not be found. Check it and try again.");
   if (!r.ok) throw new SearchError("Postcode lookup is unavailable. Try again shortly.", 502);
   const data = object(await r.json()), result = object(data.result);
@@ -103,7 +118,7 @@ const searchCars = cache(async (f: Filters) => {
   const p = await parameters(f);
   const start = (Number(f.page ?? 1) - 1) * 24;
   p.set("rows", String(Math.min(24, resultWindow - start))); p.set("start", String(start));
-  const d = object(await request("/search/car/uk/active", p));
+  const d = object(await request("/search/car/uk/active", p, "search"));
   const total = number(d.num_found);
   if (!Array.isArray(d.listings) || total === undefined) throw new SearchError("The inventory service returned an unexpected response.", 502);
   return { cars: d.listings.map(normalize), total };
@@ -175,7 +190,7 @@ async function getFilterCounts(input: Filters): Promise<FilterCounts> {
     if (p.facets.size) params.set("facets", [...p.facets].map(k => `${k}|0|1000`).join(","));
     if (p.facets.size) params.set("facet_sort", "index");
     if (p.ranges.size) params.set("range_facets", [...p.ranges].flatMap(k => rangeParam(k, k === "price" ? priceEdges : mileEdges)).join(","));
-    const d = object(await request("/search/car/uk/active", params, 300000));
+    const d = object(await request("/search/car/uk/active", params, "counts", 300000));
     if (number(d.num_found) === undefined) throw new SearchError("The inventory service returned an unexpected response.", 502);
     return [key, d] as const;
   })));
@@ -197,7 +212,7 @@ async function getFilterCounts(input: Filters): Promise<FilterCounts> {
 }
 const getCar = cache(async (id: string) => {
   if (!/^[a-zA-Z0-9_-]{1,160}$/.test(id)) throw new SearchError("Invalid listing identifier.", 404);
-  return normalize(await request(`/listing/car/uk/${encodeURIComponent(id)}`, new URLSearchParams()));
+  return normalize(await request(`/listing/car/uk/${encodeURIComponent(id)}`, new URLSearchParams(), "listing"));
 });
 function publicError(e: unknown) { return e instanceof SearchError ? e : new SearchError("Something went wrong while loading inventory. Please retry.", 500); }
 export { searchCars, getFilterCounts, getCar, publicError };

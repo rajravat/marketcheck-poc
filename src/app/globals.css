@@ -15,3 +15,13 @@
 .clear-field{position:absolute;top:-3px;right:0;background:none;border:0;padding:2px 4px;font-size:11px;color:var(--ink);text-decoration:underline;cursor:pointer}
 .check-wrap .clear-field{top:0}
 .chip span{font-size:15px;line-height:1;font-weight:600}
+.debug-overlay,.debug-pill{position:fixed;right:12px;bottom:12px;z-index:50;font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#e9f1e4;background:rgba(18,38,30,.94);border:1px solid #3c5a4b;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.debug-pill{padding:7px 11px;cursor:pointer}
+.debug-overlay{width:min(320px,calc(100vw - 24px));max-height:min(70vh,560px);overflow:auto;padding:10px 12px}
+.debug-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.debug-head button{background:none;border:1px solid #3c5a4b;color:inherit;border-radius:6px;width:26px;height:22px;cursor:pointer}
+.debug-big{color:#b6c9ad;margin-bottom:6px}.debug-big span{font-size:22px;color:#d7f36b;font-weight:700;margin-right:4px}
+.debug-overlay table{width:100%;border-collapse:collapse}.debug-overlay th,.debug-overlay td{padding:2px 3px;text-align:right;font-weight:400}
+.debug-overlay th[scope=row]{text-align:left;color:#b6c9ad}.debug-overlay thead th{color:#8fa58a;font-size:10px}
+.debug-sub{margin:8px 0 3px;color:#8fa58a}.debug-recent{margin:0;padding:0;list-style:none}.debug-recent li{padding:2px 0;border-top:1px solid #2b4337;word-break:break-word}
+.debug-recent time{color:#d7f36b}.debug-note{margin:6px 0 0;color:#8fa58a;font-size:10px}.debug-warn{color:#ffb4a8;margin:0 0 6px}
