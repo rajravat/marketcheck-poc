@@ -25,3 +25,10 @@
 .debug-overlay th[scope=row]{text-align:left;color:#b6c9ad}.debug-overlay thead th{color:#8fa58a;font-size:10px}
 .debug-sub{margin:8px 0 3px;color:#8fa58a}.debug-recent{margin:0;padding:0;list-style:none}.debug-recent li{padding:2px 0;border-top:1px solid #2b4337;word-break:break-word}
 .debug-recent time{color:#d7f36b}.debug-note{margin:6px 0 0;color:#8fa58a;font-size:10px}.debug-warn{color:#ffb4a8;margin:0 0 6px}
+.filter-section>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;padding:2px 0}
+.filter-section>summary::-webkit-details-marker{display:none}
+.filter-section>summary h3{margin:0}
+.filter-section>summary::after{content:"+";font-size:18px;line-height:1;color:var(--ink);margin-left:auto}
+.filter-section[open]>summary::after{content:"\2212"}
+.filter-section[open]>summary{margin-bottom:12px}
+.section-badge{font-size:10px;background:#edf3e3;border:1px solid #c7d4b8;border-radius:20px;padding:2px 8px;white-space:nowrap}

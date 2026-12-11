@@ -1,4 +1,4 @@
-const fields = ["postcode", "radius", "make", "model", "variant", "minPrice", "maxPrice", "minYear", "maxYear", "maxMiles", "fuel_type", "transmission", "body_type", "base_ext_color", "doors", "seating_capacity", "ulez", "excludeWriteoffs", "sort", "page"] as const;
+const fields = ["postcode", "radius", "make", "model", "variant", "minPrice", "maxPrice", "minYear", "maxYear", "maxMiles", "fuel_type", "transmission", "body_type", "base_ext_color", "doors", "seating_capacity", "sort", "page"] as const;
 type Field = typeof fields[number];
 type Filters = Partial<Record<Field, string>>;
 type Car = {
@@ -17,14 +17,23 @@ const resultWindow = 1500;
 const categories = ["make", "model", "variant", "fuel_type", "transmission", "body_type", "base_ext_color", "doors", "seating_capacity"] as const;
 type Category = typeof categories[number];
 type Option = { value: string; count: number };
+const sections = ["location", "car", "budget", "age", "specs"] as const;
+type Section = typeof sections[number];
+const defaultSections: Section[] = [...sections];
+const sectionOf: Partial<Record<Field, Section>> = { postcode: "location", radius: "location", make: "car", model: "car", variant: "car", minPrice: "budget", maxPrice: "budget", minYear: "age", maxYear: "age", maxMiles: "age", fuel_type: "specs", transmission: "specs", body_type: "specs", base_ext_color: "specs", doors: "specs", seating_capacity: "specs" };
+function parseSections(value: unknown): Section[] {
+  if (typeof value !== "string" || !value) return [...defaultSections];
+  const list = value.split(",");
+  if (!list.every(v => (sections as readonly string[]).includes(v))) throw new SearchError("Unknown filter section.");
+  return sections.filter(v => list.includes(v));
+}
 type FilterCounts = {
   total: number;
+  sections: Section[];
   options: Partial<Record<Category, Option[]>>;
-  price: Record<string, number>;
-  miles: Record<string, number>;
-  years: Option[];
-  ulez: number;
-  excludeWriteoffs: number;
+  price?: Record<string, number>;
+  miles?: Record<string, number>;
+  years?: Option[];
   nearest?: number;
 };
 const priceSteps = [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 12500, 15000, 17500, 20000, 25000, 30000, 35000, 40000, 50000, 60000, 75000, 100000, 150000, 250000];
@@ -47,7 +56,7 @@ function countBetween(atOrAbove: Record<string, number>, min?: number, max?: num
 function yearsBetween(years: Option[], min?: number, max?: number) {
   return years.reduce((sum, { value, count }) => Number(value) >= (min ?? 0) && Number(value) <= (max ?? Infinity) ? sum + count : sum, 0);
 }
-const labels: Partial<Record<Field, string>> = { postcode: "Postcode", radius: "Miles radius", make: "Make", model: "Model", variant: "Variant", minPrice: "Minimum price", maxPrice: "Maximum price", minYear: "From year", maxYear: "To year", maxMiles: "Maximum mileage", fuel_type: "Fuel", transmission: "Gearbox", body_type: "Body", base_ext_color: "Colour", doors: "Doors", seating_capacity: "Seats", ulez: "ULEZ compliant", excludeWriteoffs: "Exclude write-offs" };
+const labels: Partial<Record<Field, string>> = { postcode: "Postcode", radius: "Miles radius", make: "Make", model: "Model", variant: "Variant", minPrice: "Minimum price", maxPrice: "Maximum price", minYear: "From year", maxYear: "To year", maxMiles: "Maximum mileage", fuel_type: "Fuel", transmission: "Gearbox", body_type: "Body", base_ext_color: "Colour", doors: "Doors", seating_capacity: "Seats" };
 class SearchError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
@@ -76,7 +85,6 @@ function parseFilters(input: Record<string, string | string[] | undefined>): Fil
     if (f[min] && f[max] && Number(f[min]) > Number(f[max])) throw new SearchError(`Minimum ${name} cannot be greater than maximum ${name}.`);
   }
   if (f.model && !f.make || f.variant && !f.model) throw new SearchError("Choose a make and model before a variant.");
-  for (const k of ["ulez", "excludeWriteoffs"] as const) if (f[k] && f[k] !== "true") throw new SearchError("Invalid compliance filter.");
   if (f.sort && !sorts[f.sort]) throw new SearchError("Choose a supported sort order.");
   if (f.sort === "nearest" && !f.postcode) throw new SearchError("Add a postcode to sort by nearest.");
   return f;
@@ -95,4 +103,4 @@ function safeUrl(value: unknown, domain = false): string {
     return u.href;
   } catch { return ""; }
 }
-export { fields, sorts, resultWindow, categories, priceSteps, mileageSteps, radii, nationwideRadius, labels, SearchError, parseFilters, query, money, safeUrl, rangeEdges, countBetween, yearsBetween, type Field, type Filters, type Car, type Category, type Option, type FilterCounts };
+export { fields, sorts, resultWindow, categories, sections, defaultSections, sectionOf, parseSections, priceSteps, mileageSteps, radii, nationwideRadius, labels, SearchError, parseFilters, query, money, safeUrl, rangeEdges, countBetween, yearsBetween, type Field, type Filters, type Car, type Category, type Option, type FilterCounts, type Section };

@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { getFilterCounts, searchCars, publicError } from "@/lib/marketcheck";
+import { getInventory, publicError } from "@/lib/marketcheck";
 import { SearchForm } from "@/components/search-form";
 import { CarCard, CarPhoto } from "@/components/inventory";
 
 async function Home() {
-    const result = await Promise.all([getFilterCounts({}), searchCars({})]).then(data => ({ data, error: null })).catch(e => ({ data: null, error: publicError(e) }));
+    const result = await getInventory({}).then(r => [r.counts, r] as const).then(data => ({ data, error: null })).catch(e => ({ data: null, error: publicError(e) }));
     if (!result.data) return <main id="main" className="page-width error-page"><p className="eyebrow">LET’S GET YOU BACK ON THE ROAD</p><h1>We hit a small roadblock.</h1><p role="alert">{result.error?.message}</p><Link className="button" href="/">Try again ↻</Link></main>;
     const [counts, inventory] = result.data;
     return <main id="main"><section className="hero"><div className="hero-photo"><CarPhoto src={inventory.cars[0]?.photos[0]} alt="" /></div><div className="hero-shade" /><div className="hero-content"><p className="eyebrow"><span className="tiny-star">✳</span> LESS SCROLLING. MORE GOING.</p><h1>Your next chapter.<br /><em>Parked right here.</em></h1><p className="hero-description">Big adventures. Small errands. Everything in between.<br className="desktop-break" /> Find the car that fits your kind of life.</p><div className="hero-tags"><span>UK-wide discovery</span><span>No account. No fuss.</span></div></div><div className="hero-caption">A new perspective on finding your next car <span>↗</span></div></section>

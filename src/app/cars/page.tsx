@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SearchForm, SortSelect } from "@/components/search-form";
 import { CarCard } from "@/components/inventory";
-import { getFilterCounts, publicError, searchCars } from "@/lib/marketcheck";
+import { getInventory, publicError } from "@/lib/marketcheck";
 import { labels, money, parseFilters, query, resultWindow, type Filters, type Field } from "@/lib/search";
 
 const metadata = { title: "Find a car" };
@@ -23,8 +23,8 @@ async function Cars({ searchParams }: {
 }) {
   const result = await (async () => {
     const filters = parseFilters(await searchParams);
-    const [counts, data] = await Promise.all([getFilterCounts(filters), searchCars(filters)]);
-    return { filters, counts, data };
+    const data = await getInventory(filters);
+    return { filters, counts: data.counts, data };
   })().then(data => ({ data, error: null })).catch(e => ({ data: null, error: publicError(e) }));
   if (!result.data) return (
     <main id="main" className="page-width error-page">
